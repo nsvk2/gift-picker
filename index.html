@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gift Picker</title>
+<meta name="referrer" content="no-referrer">
+<title>Shirisha's Wedding Gift</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -50,8 +51,8 @@ button{cursor:pointer}
     <circle cx="788" cy="210" r="14" fill="#e09a1a"/>
   </svg>
   <div class="wrap">
-    <h1>Gift Picker</h1>
-    <p>Add gift ideas, vote yes or no under your name, and the best ones rise to the top.</p>
+    <h1>Shirisha’s Wedding Gift</h1>
+    <p>Pick your name, vote yes or no on each idea, and add more if you find something better. The most-loved gifts rise to the top.</p>
     <div class="stats" id="stats"></div>
   </div>
 </header>
@@ -88,7 +89,11 @@ main .wrap{padding-block:24px 64px}
 .row1{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
 .rank{font-family:Outfit,Inter,sans-serif;font-weight:800;font-size:15px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--red2);color:var(--red);flex:none}
 .top .rank{background:var(--gold);color:#1d1a1a}
-.ttl{flex:1 1 220px}
+.ttl{flex:1 1 200px}
+.thumb{width:88px;height:88px;border-radius:12px;object-fit:cover;background:#fff;border:1px solid var(--line);flex:none}
+@media(max-width:480px){.thumb{width:72px;height:72px}}
+.prev{display:flex;gap:10px;align-items:center}.prev img{width:64px;height:64px;border-radius:10px;object-fit:cover;border:1px solid var(--line)}
+.f input[type=file]{height:auto;padding:10px}
 .ttl h3{font-size:20px;font-weight:600;overflow-wrap:anywhere}
 .meta{color:var(--mute);font-size:14px;display:flex;gap:6px 14px;flex-wrap:wrap;margin-top:4px}
 .meta a{color:var(--red);font-weight:600}
@@ -148,7 +153,11 @@ form.f{display:grid;gap:14px;padding:22px}
       <label>Price (₹)<input id="fPrice" type="number" min="0" step="1" inputmode="numeric" placeholder="2499"></label>
       <label>Added by<input id="fBy" readonly placeholder="Pick your name first"></label>
     </div>
-    <label>Link<input id="fLink" type="url" maxlength="500" placeholder="https://www.amazon.in/…"></label>
+    <label>Link<input id="fLink" type="url" maxlength="500" placeholder="https://amzn.in/…"></label>
+    <label>Delivery (optional)<input id="fDel" maxlength="60" placeholder="e.g. Sun, 13 Dec"></label>
+    <label>Image URL (optional)<input id="fImg" type="url" maxlength="1000" placeholder="https://… .jpg"></label>
+    <label>…or upload a photo<input id="fFile" type="file" accept="image/*"></label>
+    <div class="prev" id="prev" hidden><img id="prevImg" alt=""><button type="button" class="lnk" id="clrImg">Remove image</button></div>
     <p class="err" id="fErr"></p>
     <div class="end">
       <button type="button" class="btn ghost" id="cancel">Cancel</button>
@@ -182,6 +191,7 @@ const NAMES = ["Kartheek","Ganesh","Bhargavi","Likith","Manisha","Vamsi","Pravee
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeImg = u => typeof u === "string" && (/^https:\/\//i.test(u) || /^data:image\/(jpeg|png|webp);base64,/.test(u));
 const inr = n => "₹" + Number(n).toLocaleString("en-IN");
 const ls = { get(k){try{return localStorage.getItem(k)}catch{return null}}, set(k,v){try{localStorage.setItem(k,v)}catch{}} };
 
@@ -256,8 +266,9 @@ function render(){
     return `<article class="card${top ? " top" : ""}${g.picked ? " picked" : ""}" data-id="${esc(g.id)}">
       <div class="row1">
         <span class="rank">${i + 1}</span>
+        ${safeImg(g.image) ? `<img class="thumb" src="${esc(g.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}
         <div class="ttl"><h3>${esc(g.name)}${g.picked ? '<span class="tag">Final pick</span>' : top ? '<span class="tag gold">Top voted</span>' : ""}</h3>
-          <div class="meta">${link}${g.by ? `<span>Added by ${esc(g.by)}</span>` : ""}</div></div>
+          <div class="meta">${link}${g.delivery ? `<span>🚚 ${esc(g.delivery)}</span>` : ""}${g.by ? `<span>Added by ${esc(g.by)}</span>` : ""}</div></div>
         ${g.price != null && g.price !== "" ? `<span class="price">${inr(g.price)}</span>` : ""}
       </div>
       <div><div class="bar"><i style="width:${(y / NAMES.length * 100).toFixed(1)}%"></i></div>
@@ -303,6 +314,10 @@ function openForm(g){
   $("formTitle").textContent = g ? "Edit gift" : "Add a gift";
   $("fName").value = g?.name || ""; $("fPrice").value = g?.price ?? ""; $("fLink").value = g?.link || "";
   $("fBy").value = g?.by || me; $("fErr").textContent = "";
+  $("fDel").value = g?.delivery || ""; $("fFile").value = "";
+  upImg = ""; $("fImg").value = g?.image?.startsWith("https://") ? g.image : "";
+  if (g?.image?.startsWith("data:")) upImg = g.image;
+  showPrev();
   $("dlg").showModal(); $("fName").focus();
 }
 $("openAdd").onclick = () => openForm();
@@ -314,7 +329,9 @@ $("form").onsubmit = async e => {
   const p = $("fPrice").value.trim();
   if (!name) { $("fErr").textContent = "Give the gift a name."; return; }
   if (link && !/^https?:\/\//i.test(link)) link = "https://" + link;
-  const data = { name, price: p === "" ? null : Math.max(0, Math.round(Number(p))), link };
+  const iu = $("fImg").value.trim();
+  if (iu && !/^https:\/\//i.test(iu)) { $("fErr").textContent = "Image URL must start with https://"; return; }
+  const data = { name, price: p === "" ? null : Math.max(0, Math.round(Number(p))), link, delivery: $("fDel").value.trim(), image: upImg || iu };
   if (!editing) data.by = me || "";
   $("save").disabled = true;
   try { editing ? await store.edit(editing.id, data) : await store.add(data); $("dlg").close(); }
@@ -322,6 +339,22 @@ $("form").onsubmit = async e => {
   finally { $("save").disabled = false; }
 };
 $("sort").onchange = render;
+
+// ---------- image: URL or upload (resized so it fits in the database) ----------
+let upImg = "";
+function showPrev(){ const u = upImg || $("fImg").value.trim(); const ok = safeImg(u); $("prev").hidden = !ok; if (ok) $("prevImg").src = u; }
+$("fImg").oninput = () => { if ($("fImg").value.trim()) { upImg = ""; $("fFile").value = ""; } showPrev(); };
+$("clrImg").onclick = () => { upImg = ""; $("fImg").value = ""; $("fFile").value = ""; showPrev(); };
+$("fFile").onchange = async () => {
+  const f = $("fFile").files[0]; if (!f) return;
+  try {
+    const bmp = await createImageBitmap(f);
+    const k = Math.min(1, 480 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    upImg = c.toDataURL("image/jpeg", 0.75); $("fImg").value = ""; showPrev();
+  } catch { $("fErr").textContent = "Couldn't read that image. Try a JPG or PNG."; }
+};
 
 store.subscribe(list => { gifts = list.map(g => ({...g, picked: !!g.picked, votes: g.votes || {}})); render(); });
 </script>

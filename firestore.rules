@@ -2,10 +2,12 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function validGift(d) {
-      return d.keys().hasOnly(['name', 'price', 'link', 'by', 'votes', 'picked', 'created'])
+      return d.keys().hasOnly(['name', 'price', 'link', 'by', 'votes', 'picked', 'created', 'delivery', 'image'])
         && d.name is string && d.name.size() > 0 && d.name.size() <= 120
         && (d.get('price', null) == null || d.price is number)
         && (d.get('link', '') is string && d.get('link', '').size() <= 500)
+        && d.get('delivery', '') is string && d.get('delivery', '').size() <= 60
+        && d.get('image', '') is string && d.get('image', '').size() <= 300000
         && d.get('votes', {}) is map && d.get('votes', {}).size() <= 20;
     }
     match /gifts/{giftId} {
