@@ -9,6 +9,10 @@ curl -s -H 'Accept: application/vnd.github.raw' https://api.github.com/repos/nsv
 R=$(curl -s "${H[@]}" -d @/tmp/rs.json "https://firebaserules.googleapis.com/v1/projects/$P/rulesets" \
  | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d.get("name") or json.dumps(d))')
 echo "RULESET: $R"
-curl -s -X PATCH "${H[@]}" -d "{\"release\":{\"name\":\"projects/$P/releases/cloud.firestore\",\"rulesetName\":\"$R\"}}" \
- "https://firebaserules.googleapis.com/v1/projects/$P/releases/cloud.firestore"
+REL="projects/$P/releases/cloud.firestore"
+OUT=$(curl -s -X PATCH "${H[@]}" -d "{\"release\":{\"name\":\"$REL\",\"rulesetName\":\"$R\"}}" "https://firebaserules.googleapis.com/v1/$REL")
+if echo "$OUT" | grep -q NOT_FOUND; then
+  OUT=$(curl -s "${H[@]}" -d "{\"name\":\"$REL\",\"rulesetName\":\"$R\"}" "https://firebaserules.googleapis.com/v1/projects/$P/releases")
+fi
+echo "$OUT"
 echo; echo RULES_DONE
