@@ -1,0 +1,17 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function validGift(d) {
+      return d.keys().hasOnly(['name', 'price', 'link', 'by', 'votes', 'picked', 'created'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 120
+        && (d.get('price', null) == null || d.price is number)
+        && (d.get('link', '') is string && d.get('link', '').size() <= 500)
+        && d.get('votes', {}) is map && d.get('votes', {}).size() <= 20;
+    }
+    match /gifts/{giftId} {
+      allow read: if true;
+      allow create, update: if validGift(request.resource.data);
+      allow delete: if true;
+    }
+  }
+}

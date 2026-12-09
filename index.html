@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gift Picker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: warm, playful, quick — a group of friends deciding together
+   IDEA: a gift tag on a ribbon; each gift is a tag, votes are little stamps
+   PICTURE: the live gift list itself, ranked, under a ribbon band
+   COLOUR+TYPE: ribbon red dominant, ink, gold accent; Outfit titles, Inter body
+   LAYOUT: ribbon header, "who are you" strip, add form, ranked tag cards */
+:root{color-scheme:light dark;
+--bg:light-dark(#fbf8f4,#141113);--card:light-dark(#ffffff,#1e1a1c);--ink:light-dark(#1d1a1a,#f3eeea);
+--mute:light-dark(#6b6461,#a89f9b);--line:light-dark(#ece5df,#2e2829);
+--red:#d7263d;--red2:light-dark(#fde8eb,#3a1a20);--gold:#f2b134;--yes:#1f9d63;--yes2:light-dark(#e3f5ec,#15301f);--no:light-dark(#9a928e,#7c7471)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.wrap{max-width:980px;margin:0 auto;padding:0 max(4vw,16px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{background:var(--red);color:#fff;position:relative;overflow:hidden}
+.hero .wrap{padding-block:clamp(28px,5vw,52px);position:relative;z-index:1}
+.hero h1{font-size:clamp(34px,6vw,52px);font-weight:800}
+.hero p{margin:10px 0 0;max-width:56ch;opacity:.92}
+.ribbon{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+@media(max-width:700px){.ribbon{opacity:.35}}
+.stats{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.stat{background:rgba(255,255,255,.14);border-radius:12px;padding:8px 14px;font-size:14px}
+.stat b{font-family:Outfit,Inter,sans-serif;font-size:20px;display:block;line-height:1.1}
+.banner{background:var(--gold);color:#1d1a1a;font-size:14px;padding:10px max(4vw,16px);text-align:center}
+</style>
+<header class="hero">
+  <svg class="ribbon" viewBox="0 0 1000 300" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+    <rect x="760" y="0" width="56" height="300" fill="#f2b134" opacity=".9"/>
+    <rect x="0" y="190" width="1000" height="40" fill="#f2b134" opacity=".9"/>
+    <path d="M788 210 C730 150 690 170 700 205 C710 240 760 225 788 210Z" fill="#ffd27a"/>
+    <path d="M788 210 C846 150 886 170 876 205 C866 240 816 225 788 210Z" fill="#ffd27a"/>
+    <circle cx="788" cy="210" r="14" fill="#e09a1a"/>
+  </svg>
+  <div class="wrap">
+    <h1>Gift Picker</h1>
+    <p>Add gift ideas, vote yes or no under your name, and the best ones rise to the top.</p>
+    <div class="stats" id="stats"></div>
+  </div>
+</header>
+<div class="banner" id="demo" hidden>Demo mode: votes are saved only on this device until the Firebase config is added.</div>
+
+<style>
+.who{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.who .wrap{display:flex;gap:12px;align-items:center;padding-block:12px;flex-wrap:wrap}
+.who label{font-weight:600;font-size:15px}
+.who select,.tools select{height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px}
+.who .hint{color:var(--mute);font-size:14px}
+.btn{height:44px;border-radius:10px;border:0;padding:0 18px;font-weight:600;background:var(--ink);color:var(--bg)}
+.btn.red{background:var(--red);color:#fff}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.ml{margin-inline-start:auto}
+</style>
+<nav class="who">
+  <div class="wrap">
+    <label for="me">I am</label>
+    <select id="me"><option value="">Pick your name…</option></select>
+    <span class="hint" id="meHint">Choose your name to vote</span>
+    <button class="btn red ml" id="openAdd">+ Add gift</button>
+  </div>
+</nav>
+
+<style>
+main .wrap{padding-block:24px 64px}
+.tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.tools h2{font-size:24px;margin-inline-end:auto}
+.list{display:grid;gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;display:grid;gap:12px;position:relative}
+.card.top{border-color:var(--gold);box-shadow:0 0 0 2px color-mix(in srgb,var(--gold) 45%,transparent)}
+.card.picked{border-color:var(--yes);box-shadow:0 0 0 2px color-mix(in srgb,var(--yes) 40%,transparent)}
+.row1{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.rank{font-family:Outfit,Inter,sans-serif;font-weight:800;font-size:15px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--red2);color:var(--red);flex:none}
+.top .rank{background:var(--gold);color:#1d1a1a}
+.ttl{flex:1 1 220px}
+.ttl h3{font-size:20px;font-weight:600;overflow-wrap:anywhere}
+.meta{color:var(--mute);font-size:14px;display:flex;gap:6px 14px;flex-wrap:wrap;margin-top:4px}
+.meta a{color:var(--red);font-weight:600}
+.price{font-family:Outfit,Inter,sans-serif;font-weight:800;font-size:22px;white-space:nowrap}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--yes);color:#fff;margin-inline-start:6px;vertical-align:middle}
+.tag.gold{background:var(--gold);color:#1d1a1a}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--yes);border-radius:99px;transition:width .4s}
+.count{font-size:14px;color:var(--mute)}
+.count b{color:var(--ink)}
+.vote{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.vote .lbl{font-size:14px;color:var(--mute);margin-inline-end:4px}
+.vb{height:44px;min-width:84px;border-radius:10px;border:1.5px solid var(--line);background:transparent;font-weight:600}
+.vb.y[aria-pressed=true]{background:var(--yes);border-color:var(--yes);color:#fff}
+.vb.n[aria-pressed=true]{background:var(--no);border-color:var(--no);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:13px;padding:3px 10px;border-radius:99px;border:1px dashed var(--line);color:var(--mute)}
+.chip.y{background:var(--yes2);border:1px solid transparent;color:var(--yes);font-weight:600}
+.chip.n{border:1px solid var(--line);color:var(--no);text-decoration:line-through}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.lnk{background:none;border:0;color:var(--mute);font-size:14px;padding:8px 6px;min-height:44px;text-decoration:underline;text-underline-offset:3px}
+.empty{text-align:center;padding:48px 16px;border:2px dashed var(--line);border-radius:16px;color:var(--mute)}
+.empty h3{color:var(--ink);font-size:22px;margin-bottom:8px}
+</style>
+<main>
+  <div class="wrap">
+    <div class="tools">
+      <h2>Gift ideas</h2>
+      <label for="sort" class="count">Sort</label>
+      <select id="sort">
+        <option value="votes">Most yes votes</option>
+        <option value="price">Price: low to high</option>
+        <option value="new">Newest first</option>
+      </select>
+    </div>
+    <div class="list" id="list"><div class="empty"><h3>Loading gifts…</h3></div></div>
+  </div>
+</main>
+
+<style>
+dialog{border:0;border-radius:18px;padding:0;width:min(520px,94vw);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(20,10,12,.55)}
+form.f{display:grid;gap:14px;padding:22px}
+.f h3{font-size:24px}
+.f label{display:grid;gap:6px;font-weight:600;font-size:14px}
+.f input{height:46px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font-size:16px;font-weight:400}
+.f .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.f .end{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.err{color:var(--red);font-size:14px;min-height:1em;margin:0}
+@media(max-width:480px){.f .two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<dialog id="dlg">
+  <form class="f" id="form" novalidate>
+    <h3 id="formTitle">Add a gift</h3>
+    <label>Gift name<input id="fName" maxlength="120" required placeholder="e.g. Noise-cancelling headphones"></label>
+    <div class="two">
+      <label>Price (₹)<input id="fPrice" type="number" min="0" step="1" inputmode="numeric" placeholder="2499"></label>
+      <label>Added by<input id="fBy" readonly placeholder="Pick your name first"></label>
+    </div>
+    <label>Link<input id="fLink" type="url" maxlength="500" placeholder="https://www.amazon.in/…"></label>
+    <p class="err" id="fErr"></p>
+    <div class="end">
+      <button type="button" class="btn ghost" id="cancel">Cancel</button>
+      <button type="submit" class="btn red" id="save">Save gift</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="cdlg">
+  <form class="f" method="dialog">
+    <h3>Delete this gift?</h3>
+    <p id="cMsg" style="margin:0"></p>
+    <div class="end">
+      <button class="btn ghost" value="no">Keep it</button>
+      <button class="btn red" value="yes">Delete</button>
+    </div>
+  </form>
+</dialog>
+
+<script type="module">
+// ===== 1. Paste your Firebase web config here =====
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCfbNbthiVPKfjOfnTbbhdE4uaWiFT2AAI",
+  authDomain: "gift-picker-c2564.firebaseapp.com",
+  projectId: "gift-picker-c2564",
+  storageBucket: "gift-picker-c2564.firebasestorage.app",
+  messagingSenderId: "614520681614",
+  appId: "1:614520681614:web:0d3d8ec67375fd7b7345df"
+};
+// ===== 2. Friends who can vote =====
+const NAMES = ["Kartheek","Ganesh","Bhargavi","Likith","Manisha","Vamsi","Praveen","Rahul","Surya","Ravi","Vyshu"];
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const inr = n => "₹" + Number(n).toLocaleString("en-IN");
+const ls = { get(k){try{return localStorage.getItem(k)}catch{return null}}, set(k,v){try{localStorage.setItem(k,v)}catch{}} };
+
+let gifts = [], me = ls.get("gp_me") || "", editing = null;
+
+// ---------- storage: Firebase, or local demo ----------
+const demo = FIREBASE_CONFIG.apiKey.startsWith("PASTE");
+let store;
+if (demo) {
+  $("demo").hidden = false;
+  const K = "gp_demo_gifts";
+  let data = JSON.parse(ls.get(K) || "[]"), cb = () => {};
+  const save = () => { ls.set(K, JSON.stringify(data)); cb(data.slice()); };
+  store = {
+    subscribe(f){ cb = f; f(data.slice()); },
+    add(g){ data.push({...g, id: crypto.randomUUID(), votes:{}, created: Date.now()}); save(); },
+    edit(id, p){ Object.assign(data.find(g => g.id === id), p); save(); },
+    vote(id, n, v){ const g = data.find(g => g.id === id); if (v) g.votes[n] = v; else delete g.votes[n]; save(); },
+    remove(id){ data = data.filter(g => g.id !== id); save(); }
+  };
+} else {
+  const V = "10.12.2";
+  const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
+  const fs = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
+  const db = fs.getFirestore(initializeApp(FIREBASE_CONFIG));
+  const col = fs.collection(db, "gifts");
+  store = {
+    subscribe(f){
+      fs.onSnapshot(col, s => f(s.docs.map(d => { const x = d.data(); return {...x, id: d.id, created: x.created?.toMillis?.() ?? Date.now()}; })),
+        e => { $("list").innerHTML = `<div class="empty"><h3>Couldn't load gifts</h3><p>${esc(e.message)}</p></div>`; });
+    },
+    add(g){ return fs.addDoc(col, {...g, votes:{}, picked:false, created: fs.serverTimestamp()}); },
+    edit(id, p){ return fs.updateDoc(fs.doc(db, "gifts", id), p); },
+    vote(id, n, v){ return fs.updateDoc(fs.doc(db, "gifts", id), {["votes." + n]: v || fs.deleteField()}); },
+    remove(id){ return fs.deleteDoc(fs.doc(db, "gifts", id)); }
+  };
+}
+
+// ---------- who am I ----------
+$("me").insertAdjacentHTML("beforeend", NAMES.map(n => `<option>${esc(n)}</option>`).join(""));
+if (NAMES.includes(me)) $("me").value = me; else me = "";
+const setHint = () => $("meHint").textContent = me ? `Voting as ${me}` : "Choose your name to vote";
+setHint();
+$("me").onchange = e => { me = e.target.value; ls.set("gp_me", me); setHint(); render(); };
+
+// ---------- render ----------
+const yesOf = g => NAMES.filter(n => g.votes?.[n] === "yes").length;
+const noOf  = g => NAMES.filter(n => g.votes?.[n] === "no").length;
+
+function render(){
+  const sort = $("sort").value;
+  const list = gifts.slice().sort((a,b) =>
+    sort === "price" ? (a.price ?? Infinity) - (b.price ?? Infinity) :
+    sort === "new"   ? b.created - a.created :
+    (b.picked - a.picked) || (yesOf(b) - yesOf(a)) || (noOf(a) - noOf(b)) || (a.created - b.created));
+  const best = Math.max(0, ...gifts.map(yesOf));
+  const voters = NAMES.filter(n => gifts.some(g => g.votes?.[n])).length;
+  const lead = gifts.filter(g => best && yesOf(g) === best);
+  $("stats").innerHTML =
+    `<div class="stat"><b>${gifts.length}</b>gift ideas</div>` +
+    `<div class="stat"><b>${voters}/${NAMES.length}</b>friends voted</div>` +
+    `<div class="stat"><b>${lead.length ? esc(lead.map(g => g.name).join(", ")) : "—"}</b>leading${best ? ` with ${best} yes` : ""}</div>`;
+
+  if (!gifts.length) {
+    $("list").innerHTML = `<div class="empty"><h3>No gifts yet</h3><p>Be the first to add an idea with the “+ Add gift” button.</p></div>`;
+    return;
+  }
+  $("list").innerHTML = list.map((g, i) => {
+    const y = yesOf(g), n = noOf(g), mine = g.votes?.[me];
+    const top = sort === "votes" && best > 0 && y === best;
+    const link = /^https?:\/\//i.test(g.link || "") ? `<a href="${esc(g.link)}" target="_blank" rel="noopener noreferrer">View product ↗</a>` : "";
+    return `<article class="card${top ? " top" : ""}${g.picked ? " picked" : ""}" data-id="${esc(g.id)}">
+      <div class="row1">
+        <span class="rank">${i + 1}</span>
+        <div class="ttl"><h3>${esc(g.name)}${g.picked ? '<span class="tag">Final pick</span>' : top ? '<span class="tag gold">Top voted</span>' : ""}</h3>
+          <div class="meta">${link}${g.by ? `<span>Added by ${esc(g.by)}</span>` : ""}</div></div>
+        ${g.price != null && g.price !== "" ? `<span class="price">${inr(g.price)}</span>` : ""}
+      </div>
+      <div><div class="bar"><i style="width:${(y / NAMES.length * 100).toFixed(1)}%"></i></div>
+        <div class="count"><b>${y} yes</b> · ${n} no · ${NAMES.length - y - n} yet to vote</div></div>
+      <div class="vote">${me ? `<span class="lbl">${esc(me)}:</span>
+        <button class="vb y" data-v="yes" aria-pressed="${mine === "yes"}">👍 Yes</button>
+        <button class="vb n" data-v="no" aria-pressed="${mine === "no"}">👎 No</button>`
+        : `<span class="lbl">Pick your name at the top to vote</span>`}</div>
+      <div class="chips">${NAMES.map(p => { const v = g.votes?.[p]; return `<span class="chip ${v === "yes" ? "y" : v === "no" ? "n" : ""}" title="${esc(p)}: ${v || "not voted"}">${esc(p)}</span>`; }).join("")}</div>
+      <div class="acts">
+        <button class="lnk" data-a="pick">${g.picked ? "Unmark final pick" : "Mark as final pick"}</button>
+        <button class="lnk" data-a="edit">Edit</button>
+        <button class="lnk" data-a="del">Delete</button>
+      </div>
+    </article>`;
+  }).join("");
+}
+
+// ---------- actions ----------
+const busy = new Set();
+$("list").onclick = async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const id = b.closest(".card").dataset.id, g = gifts.find(x => x.id === id); if (!g) return;
+  if (b.dataset.v) {
+    if (!me || busy.has(id)) return;
+    busy.add(id);
+    const v = g.votes?.[me] === b.dataset.v ? null : b.dataset.v;   // tap again to clear
+    try { await store.vote(id, me, v); } catch (err) { toastErr(err); } finally { busy.delete(id); }
+  } else if (b.dataset.a === "pick") {
+    store.edit(id, {picked: !g.picked})?.catch?.(toastErr);
+  } else if (b.dataset.a === "edit") {
+    openForm(g);
+  } else if (b.dataset.a === "del") {
+    $("cMsg").textContent = `“${g.name}” and all its votes will be removed for everyone.`;
+    $("cdlg").returnValue = ""; $("cdlg").showModal();
+    $("cdlg").onclose = () => { if ($("cdlg").returnValue === "yes") store.remove(id)?.catch?.(toastErr); };
+  }
+};
+function toastErr(err){ $("demo").hidden = false; $("demo").textContent = "Couldn't save: " + (err?.message || err); }
+
+function openForm(g){
+  editing = g || null;
+  $("formTitle").textContent = g ? "Edit gift" : "Add a gift";
+  $("fName").value = g?.name || ""; $("fPrice").value = g?.price ?? ""; $("fLink").value = g?.link || "";
+  $("fBy").value = g?.by || me; $("fErr").textContent = "";
+  $("dlg").showModal(); $("fName").focus();
+}
+$("openAdd").onclick = () => openForm();
+$("cancel").onclick = () => $("dlg").close();
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  const name = $("fName").value.trim();
+  let link = $("fLink").value.trim();
+  const p = $("fPrice").value.trim();
+  if (!name) { $("fErr").textContent = "Give the gift a name."; return; }
+  if (link && !/^https?:\/\//i.test(link)) link = "https://" + link;
+  const data = { name, price: p === "" ? null : Math.max(0, Math.round(Number(p))), link };
+  if (!editing) data.by = me || "";
+  $("save").disabled = true;
+  try { editing ? await store.edit(editing.id, data) : await store.add(data); $("dlg").close(); }
+  catch (err) { $("fErr").textContent = "Couldn't save: " + (err?.message || err); }
+  finally { $("save").disabled = false; }
+};
+$("sort").onchange = render;
+
+store.subscribe(list => { gifts = list.map(g => ({...g, picked: !!g.picked, votes: g.votes || {}})); render(); });
+</script>
+</body>
+</html>
