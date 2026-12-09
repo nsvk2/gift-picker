@@ -116,6 +116,9 @@ main .wrap{padding-block:24px 64px}
 .acts{display:flex;gap:6px;flex-wrap:wrap}
 .lnk{background:none;border:0;color:var(--mute);font-size:14px;padding:8px 6px;min-height:44px;text-decoration:underline;text-underline-offset:3px}
 .empty{text-align:center;padding:48px 16px;border:2px dashed var(--line);border-radius:16px;color:var(--mute)}
+.sect{margin:28px 0 2px;padding-top:20px;border-top:2px dashed var(--line)}.sect h2{font-size:22px;color:var(--red)}.sect p{margin:6px 0 0;color:var(--mute);font-size:15px}
+.lateCard{opacity:.62}.lateCard:hover,.lateCard:focus-within{opacity:1}
+.tag.red{background:var(--red)}.late{color:var(--red);font-weight:600}.ontime{color:var(--yes);font-weight:600}
 .empty h3{color:var(--ink);font-size:22px;margin-bottom:8px}
 </style>
 <main>
@@ -126,6 +129,7 @@ main .wrap{padding-block:24px 64px}
       <select id="sort">
         <option value="votes">Most yes votes</option>
         <option value="price">Price: low to high</option>
+        <option value="date">Delivery date</option>
         <option value="new">Newest first</option>
       </select>
     </div>
@@ -139,6 +143,7 @@ dialog::backdrop{background:rgba(20,10,12,.55)}
 form.f{display:grid;gap:14px;padding:22px}
 .f h3{font-size:24px}
 .f label{display:grid;gap:6px;font-weight:600;font-size:14px}
+.f select{height:46px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font-size:16px;font-weight:400}
 .f input{height:46px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font-size:16px;font-weight:400}
 .f .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 .f .end{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
@@ -154,7 +159,7 @@ form.f{display:grid;gap:14px;padding:22px}
       <label>Added by<input id="fBy" readonly placeholder="Pick your name first"></label>
     </div>
     <label>Link<input id="fLink" type="url" maxlength="500" placeholder="https://amzn.in/…"></label>
-    <label>Delivery (optional)<input id="fDel" maxlength="60" placeholder="e.g. Sun, 13 Dec"></label>
+    <label>Delivery date (December)<select id="fDel"><option value="">Not sure yet</option></select></label>
     <label>Image URL (optional)<input id="fImg" type="url" maxlength="1000" placeholder="https://… .jpg"></label>
     <label>…or upload a photo<input id="fFile" type="file" accept="image/*"></label>
     <div class="prev" id="prev" hidden><img id="prevImg" alt=""><button type="button" class="lnk" id="clrImg">Remove image</button></div>
@@ -241,17 +246,25 @@ $("me").onchange = e => { me = e.target.value; ls.set("gp_me", me); setHint(); r
 const yesOf = g => NAMES.filter(n => g.votes?.[n] === "yes").length;
 const noOf  = g => NAMES.filter(n => g.votes?.[n] === "no").length;
 
+// Delivery cutoff: gifts must arrive by this December day
+const CUTOFF_DAY = 11, YEAR = 2026;
+const dayLabel = d => new Date(YEAR, 11, d).toLocaleDateString("en-IN", {weekday: "short", day: "numeric", month: "short"});
+const dayOf = g => Number.isInteger(g.deliveryDay) && g.deliveryDay >= 1 && g.deliveryDay <= 31 ? g.deliveryDay : null;
+const isLate = g => dayOf(g) != null && dayOf(g) > CUTOFF_DAY;
+
 function render(){
   const sort = $("sort").value;
-  const list = gifts.slice().sort((a,b) =>
+  const cmp = (a,b) =>
     sort === "price" ? (a.price ?? Infinity) - (b.price ?? Infinity) :
     sort === "new"   ? b.created - a.created :
-    (b.picked - a.picked) || (yesOf(b) - yesOf(a)) || (noOf(a) - noOf(b)) || (a.created - b.created));
-  const best = Math.max(0, ...gifts.map(yesOf));
+    sort === "date"  ? (dayOf(a) ?? 99) - (dayOf(b) ?? 99) || (yesOf(b) - yesOf(a)) :
+    (b.picked - a.picked) || (yesOf(b) - yesOf(a)) || (noOf(a) - noOf(b)) || (a.created - b.created);
+  const ok = gifts.filter(g => !isLate(g)).sort(cmp), late = gifts.filter(isLate).sort(cmp);
+  const best = Math.max(0, ...ok.map(yesOf));
   const voters = NAMES.filter(n => gifts.some(g => g.votes?.[n])).length;
-  const lead = gifts.filter(g => best && yesOf(g) === best);
+  const lead = ok.filter(g => best && yesOf(g) === best);
   $("stats").innerHTML =
-    `<div class="stat"><b>${gifts.length}</b>gift ideas</div>` +
+    `<div class="stat"><b>${ok.length}</b>arrive by ${esc(dayLabel(CUTOFF_DAY))}</div>` +
     `<div class="stat"><b>${voters}/${NAMES.length}</b>friends voted</div>` +
     `<div class="stat"><b>${lead.length ? esc(lead.map(g => g.name).join(", ")) : "—"}</b>leading${best ? ` with ${best} yes` : ""}</div>`;
 
@@ -259,16 +272,24 @@ function render(){
     $("list").innerHTML = `<div class="empty"><h3>No gifts yet</h3><p>Be the first to add an idea with the “+ Add gift” button.</p></div>`;
     return;
   }
-  $("list").innerHTML = list.map((g, i) => {
-    const y = yesOf(g), n = noOf(g), mine = g.votes?.[me];
-    const top = sort === "votes" && best > 0 && y === best;
-    const link = /^https?:\/\//i.test(g.link || "") ? `<a href="${esc(g.link)}" target="_blank" rel="noopener noreferrer">View product ↗</a>` : "";
-    return `<article class="card${top ? " top" : ""}${g.picked ? " picked" : ""}" data-id="${esc(g.id)}">
+  $("list").innerHTML =
+    (ok.length ? ok.map((g, i) => card(g, i, best, false)).join("") : `<div class="empty"><h3>Nothing arrives in time yet</h3><p>Add a gift that can be delivered by ${esc(dayLabel(CUTOFF_DAY))}.</p></div>`) +
+    (late.length ? `<div class="sect"><h2>Arrives too late</h2><p>Delivery after ${esc(dayLabel(CUTOFF_DAY))}. Kept here in case the date changes. Edit the delivery date to move one back up.</p></div>` +
+      late.map((g, i) => card(g, i, best, true)).join("") : "");
+}
+
+function card(g, i, best, late){
+  const sort = $("sort").value;
+  const y = yesOf(g), n = noOf(g), mine = g.votes?.[me], d = dayOf(g);
+  const top = !late && sort === "votes" && best > 0 && y === best;
+  const link = /^https?:\/\//i.test(g.link || "") ? `<a href="${esc(g.link)}" target="_blank" rel="noopener noreferrer">View product ↗</a>` : "";
+  const del = d ? `<span class="${late ? "late" : "ontime"}">🚚 ${esc(dayLabel(d))}</span>` : `<span>🚚 Delivery date not set</span>`;
+  return `<article class="card${top ? " top" : ""}${g.picked ? " picked" : ""}${late ? " lateCard" : ""}" data-id="${esc(g.id)}">
       <div class="row1">
-        <span class="rank">${i + 1}</span>
+        <span class="rank">${late ? "!" : i + 1}</span>
         ${safeImg(g.image) ? `<img class="thumb" src="${esc(g.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}
-        <div class="ttl"><h3>${esc(g.name)}${g.picked ? '<span class="tag">Final pick</span>' : top ? '<span class="tag gold">Top voted</span>' : ""}</h3>
-          <div class="meta">${link}${g.delivery ? `<span>🚚 ${esc(g.delivery)}</span>` : ""}${g.by ? `<span>Added by ${esc(g.by)}</span>` : ""}</div></div>
+        <div class="ttl"><h3>${esc(g.name)}${late ? '<span class="tag red">Too late</span>' : g.picked ? '<span class="tag">Final pick</span>' : top ? '<span class="tag gold">Top voted</span>' : ""}</h3>
+          <div class="meta">${link}${del}${g.by ? `<span>Added by ${esc(g.by)}</span>` : ""}</div></div>
         ${g.price != null && g.price !== "" ? `<span class="price">${inr(g.price)}</span>` : ""}
       </div>
       <div><div class="bar"><i style="width:${(y / NAMES.length * 100).toFixed(1)}%"></i></div>
@@ -284,7 +305,6 @@ function render(){
         <button class="lnk" data-a="del">Delete</button>
       </div>
     </article>`;
-  }).join("");
 }
 
 // ---------- actions ----------
@@ -314,7 +334,7 @@ function openForm(g){
   $("formTitle").textContent = g ? "Edit gift" : "Add a gift";
   $("fName").value = g?.name || ""; $("fPrice").value = g?.price ?? ""; $("fLink").value = g?.link || "";
   $("fBy").value = g?.by || me; $("fErr").textContent = "";
-  $("fDel").value = g?.delivery || ""; $("fFile").value = "";
+  $("fDel").value = dayOf(g || {}) ?? ""; $("fFile").value = "";
   upImg = ""; $("fImg").value = g?.image?.startsWith("https://") ? g.image : "";
   if (g?.image?.startsWith("data:")) upImg = g.image;
   showPrev();
@@ -331,7 +351,7 @@ $("form").onsubmit = async e => {
   if (link && !/^https?:\/\//i.test(link)) link = "https://" + link;
   const iu = $("fImg").value.trim();
   if (iu && !/^https:\/\//i.test(iu)) { $("fErr").textContent = "Image URL must start with https://"; return; }
-  const data = { name, price: p === "" ? null : Math.max(0, Math.round(Number(p))), link, delivery: $("fDel").value.trim(), image: upImg || iu };
+  const data = { name, price: p === "" ? null : Math.max(0, Math.round(Number(p))), link, deliveryDay: $("fDel").value ? Number($("fDel").value) : null, image: upImg || iu };
   if (!editing) data.by = me || "";
   $("save").disabled = true;
   try { editing ? await store.edit(editing.id, data) : await store.add(data); $("dlg").close(); }
@@ -339,6 +359,7 @@ $("form").onsubmit = async e => {
   finally { $("save").disabled = false; }
 };
 $("sort").onchange = render;
+$("fDel").insertAdjacentHTML("beforeend", Array.from({length: 31}, (_, i) => `<option value="${i + 1}">${esc(dayLabel(i + 1))}${i + 1 > CUTOFF_DAY ? " (too late)" : ""}</option>`).join(""));
 
 // ---------- image: URL or upload (resized so it fits in the database) ----------
 let upImg = "";
